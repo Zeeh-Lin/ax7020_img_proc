@@ -1,0 +1,82 @@
+# ==========================================
+# Local environment, references & agent tasks
+# ==========================================
+.envrc
+refs/
+build/
+.codex-tasks/
+
+# ==========================================
+# Vivado generated files & artifacts
+# ==========================================
+*.xpr
+*.jou
+*.log
+*.str
+*.dmp
+*.pb
+*.wdb
+*.bit
+*.bin
+*.ltx
+*.xsa
+*.hdf
+*.mmi
+*.rpt
+*.dcp
+*.backup.*
+.Xil/
+*.cache/
+*.gen/
+*.hw/
+*.ip_user_files/
+*.runs/
+*.sim/
+*.srcs/sources_1/bd/*/hdl/
+*.srcs/sources_1/bd/*/ip/
+*.srcs/sources_1/bd/*/ipshared/
+*.srcs/sources_1/bd/*/sim/
+*.srcs/sources_1/bd/*/synth/
+*.srcs/sources_1/bd/*/ui/
+vivado_pid*.debug
+webtalk*
+usage_statistics_webtalk*
+NA/
+
+# ==========================================
+# Vitis / XSCT / Embedded SW generated files
+# ==========================================
+.metadata/
+.analytics/
+.ide/
+_ide/
+*.elf
+*.o
+*.d
+*.a
+*.map
+*.size
+Debug/
+Release/
+export/
+
+# ==========================================
+# Simulation & Python caches
+# ==========================================
+obj_dir/
+*.vcd
+*.fst
+*.vvp
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# ==========================================
+# OS / Editor
+# ==========================================
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.vscode/
+.idea/
