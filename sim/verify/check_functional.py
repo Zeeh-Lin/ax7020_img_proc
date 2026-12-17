@@ -4,7 +4,8 @@ from itertools import accumulate
 import re
 import sys
 
-out = Path("build/verify")
+REPO_ROOT = Path(__file__).resolve().parents[2]
+out = REPO_ROOT / "build/verify"
 N = 64*48
 gray = 0x010101
 
@@ -63,7 +64,7 @@ def check(ok, msg, warn=False):
 
 
 def read(sim,f):
-    words = (out/sim/f"frame_{f}.hex").read_text().splitlines()
+    words = (out/sim/f"frame_{f}.hex").read_text(encoding="utf-8").splitlines()
     if any(not re.fullmatch("[0-9a-fA-FxXzZ]{6}",w) for w in words):
         raise ValueError(f"malformed {sim} frame {f}")
     data = [None if re.search("[xz]",w,re.I) else int(w,16) for w in words]
@@ -75,67 +76,76 @@ def read(sim,f):
 
 modes = [2,3,0,0,1,1,2,2,2,2,2,2,3,3,3,2,2]
 frames = [[pattern(f,i%64,i//64) for i in range(N)] for f in range(len(modes))]
-if sys.argv[1] == "generate":
-    (out/"input.hex").write_text("".join(f"{p:06x}\n" for frame in frames for p in frame))
-    sys.exit()
 
-yuv = [list(map(csc,frame)) for frame in frames]
-reference = {}
-for sim in sys.argv[1:]:
-    for f in ["start",*range(len(modes))]:
-        data = read(sim,f)
-        tag = f"{sim} frame {f}"
-        if sim == "verilator":
-            reference[f] = data
-        elif f in reference:
-            diff = sum(a!=b for a,b in zip(reference[f],data))
-            check(not diff, f"{tag} vs two-state differences={diff} X/Z={data.count(None)}", warn=f=="start")
-        if f == "start":
-            continue
-        mode = modes[f]
-        lut = cdf(yuv[f-1]) if f else [0]*256
-        expected = []
-        for i,(y,u,v) in enumerate(yuv[f]):
-            x = i%64
-            if mode == 0 or (f in (5,11,14) and x<31):
-                p = frames[f][i]
-            elif f in (5,11,14) and x<=32:
-                p = 0xffffff
-            elif mode == 1:
-                p = y*gray
-            elif mode == 2:
-                p = rgb(lut[y],u,v)
+def generate():
+    out.mkdir(parents=True, exist_ok=True)
+    (out/"input.hex").write_text("".join(f"{p:06x}\n" for frame in frames for p in frame), encoding="utf-8", newline="\n")
+
+
+def verify_simulators(sims):
+    yuv = [list(map(csc,frame)) for frame in frames]
+    reference = {}
+    for sim in sims:
+        for f in ["start",*range(len(modes))]:
+            data = read(sim,f)
+            tag = f"{sim} frame {f}"
+            if f not in reference:
+                reference[f] = data
             else:
-                p = sobel(yuv[f],x,i//64)
-            expected.append(p)
-        errors = sum(a!=b for a,b in zip(expected,data))
-        check(not errors,f"{tag} mode={mode} split={int(f in (3,5,11,14))} golden mismatches={errors}")
-        if f == 1:
-            hits = [(i%64,i//64) for i,p in enumerate(data) if p and 2<=i//64<46 and 2<=i%64<62]
-            rows = sorted({y for x,y in hits})
-            offsets = []
-            for row,ideal in zip(rows,(23,24,25)):
-                xs = [x for x,y in hits if y==row]
-                offsets.append(((min(xs)+max(xs))/2-32,row-ideal))
-            check(offsets==[(0,0)]*3 and len(hits)==8,
-                  f"{tag} impulse (dx,dy) top/middle/bottom={offsets}")
-        if f == 7:
-            check(data==frames[f],f"{tag} uniform black -> white pixels={data.count(0xffffff)}", warn=True)
-        if f == 10:
-            now = cdf(yuv[f])
-            changed = sum(p!=rgb(now[y],u,v) for p,(y,u,v) in zip(data,yuv[f]))
-            check(not changed,f"{tag} scene cut vs current CDF differences={changed}", warn=True)
-        if f == 13:
-            rows = [sum(bool(p) for p in data[i:i+64]) for i in (0,64,128)]
-            check(not any(rows),f"{tag} stripe bleed rows 0,1,2={rows} (0,2)={data[128]}")
-        if f == 14:
-            edges = [j for j in range(48) if data[j*64+33]]
-            check(edges==[23,25],f"{tag} seam x33 edge rows={edges} dy={[j-23 for j in edges[:1]]}")
+                diff = sum(a!=b for a,b in zip(reference[f],data))
+                check(not diff, f"{tag} vs first simulator differences={diff} X/Z={data.count(None)}", warn=f=="start")
+            if f == "start":
+                continue
+            mode = modes[f]
+            lut = cdf(yuv[f-1]) if f else [0]*256
+            expected = []
+            for i,(y,u,v) in enumerate(yuv[f]):
+                x = i%64
+                if mode == 0 or (f in (5,11,14) and x<31):
+                    p = frames[f][i]
+                elif f in (5,11,14) and x<=32:
+                    p = 0xffffff
+                elif mode == 1:
+                    p = y*gray
+                elif mode == 2:
+                    p = rgb(lut[y],u,v)
+                else:
+                    p = sobel(yuv[f],x,i//64)
+                expected.append(p)
+            errors = sum(a!=b for a,b in zip(expected,data))
+            check(not errors,f"{tag} mode={mode} split={int(f in (3,5,11,14))} golden mismatches={errors}")
+            if f == 1:
+                hits = [(i%64,i//64) for i,p in enumerate(data) if p and 2<=i//64<46 and 2<=i%64<62]
+                rows = sorted({y for x,y in hits})
+                offsets = []
+                for row,ideal in zip(rows,(23,24,25)):
+                    xs = [x for x,y in hits if y==row]
+                    offsets.append(((min(xs)+max(xs))/2-32,row-ideal))
+                check(offsets==[(0,0)]*3 and len(hits)==8,
+                      f"{tag} impulse (dx,dy) top/middle/bottom={offsets}")
+            if f == 7:
+                check(data==frames[f],f"{tag} uniform black -> white pixels={data.count(0xffffff)}", warn=True)
+            if f == 10:
+                now = cdf(yuv[f])
+                changed = sum(p!=rgb(now[y],u,v) for p,(y,u,v) in zip(data,yuv[f]))
+                check(not changed,f"{tag} scene cut vs current CDF differences={changed}", warn=True)
+            if f == 13:
+                rows = [sum(bool(p) for p in data[i:i+64]) for i in (0,64,128)]
+                check(not any(rows),f"{tag} stripe bleed rows 0,1,2={rows} (0,2)={data[128]}")
+            if f == 14:
+                edges = [j for j in range(48) if data[j*64+33]]
+                check(edges==[23,25],f"{tag} seam x33 edge rows={edges} dy={[j-23 for j in edges[:1]]}")
 
-delta = [((rgb(y,128,128)>>shift)&255)-y for y in range(256) for shift in (0,8,16)]
-red = rgb(*csc(0xff4000))
-# isp_csc truncates at >> 8, allowing one LSB per channel.
-color_error = max(abs(((red >> shift) & 255) - ((0xff4000 >> shift) & 255))
-                  for shift in (0, 8, 16))
-check(not any(delta) and color_error <= 1,
-      f"full-range inverse vs full gray max error={max(map(abs,delta))} Y16/235={rgb(16,128,128):06x}/{rgb(235,128,128):06x} ff4000->{red:06x} max channel error={color_error}")
+    delta = [((rgb(y,128,128)>>shift)&255)-y for y in range(256) for shift in (0,8,16)]
+    red = rgb(*csc(0xff4000))
+    # isp_csc truncates at >> 8, allowing one LSB per channel.
+    color_error = max(abs(((red >> shift) & 255) - ((0xff4000 >> shift) & 255))
+                      for shift in (0, 8, 16))
+    check(not any(delta) and color_error <= 1,
+          f"full-range inverse vs full gray max error={max(map(abs,delta))} Y16/235={rgb(16,128,128):06x}/{rgb(235,128,128):06x} ff4000->{red:06x} max channel error={color_error}")
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["generate"]:
+        generate()
+    else:
+        verify_simulators(sys.argv[1:] or ["xsim"])

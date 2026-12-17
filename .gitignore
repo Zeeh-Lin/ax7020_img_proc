@@ -69,6 +69,7 @@ obj_dir/
 *.vcd
 *.fst
 *.vvp
+.venv/
 __pycache__/
 *.pyc
 .pytest_cache/

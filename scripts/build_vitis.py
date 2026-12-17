@@ -15,19 +15,22 @@ init = out / "ps7_init.tcl"
 for artifact in (elf, init):
     artifact.unlink(missing_ok=True)
 if ws.exists():
-    shutil.rmtree(ws)
+    try:
+        shutil.rmtree(ws)
+    except OSError as exc:
+        raise RuntimeError(f"Cannot remove {ws}. Close Vitis and any processes locking workspace files.") from exc
 
 client = vitis.create_client()
 try:
-    client.set_workspace(path=str(ws))
+    client.set_workspace(path=ws.as_posix())
     platform = client.create_platform_component(
-        name="ax7020_plat", hw_design=str(xsa), cpu="ps7_cortexa9_0",
+        name="ax7020_plat", hw_design=xsa.as_posix(), cpu="ps7_cortexa9_0",
         os="standalone", domain_name="standalone_a9_0")
     platform.build()
     plat = ws / "ax7020_plat"
     xpfm, = (plat / "export").rglob("ax7020_plat.xpfm")
     name = "ax7020_img_proc_app"
-    app = client.create_app_component(name=name, platform=str(xpfm),
+    app = client.create_app_component(name=name, platform=xpfm.as_posix(),
                                       domain="standalone_a9_0")
     # The 2026.2 importer drops subdirectories in USER_COMPILE_SOURCES.
     src = root / "sw/src"

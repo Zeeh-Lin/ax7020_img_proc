@@ -23,8 +23,12 @@ def ppm(name, pixels):
         f"P6\n{W} {H}\n255\n".encode() + b"".join(map(bytes, pixels)))
 
 
-if __name__ == "__main__":
+def main():
     OUT.mkdir(parents=True, exist_ok=True)
     data = [pixel(x, y) for y in range(H) for x in range(W)]
-    (OUT / "test_input.hex").write_text("".join(bytes(p).hex() + "\n" for p in data))
+    (OUT / "test_input.hex").write_text("".join(bytes(p).hex() + "\n" for p in data), encoding="utf-8", newline="\n")
     ppm("test_input", data)
+
+
+if __name__ == "__main__":
+    main()

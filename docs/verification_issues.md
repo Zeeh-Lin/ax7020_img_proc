@@ -2,11 +2,13 @@
 
 ## 1. 概述与验证基线
 
-2026-12-17，本地验证覆盖 Verilator 5.020、Vivado xsim 2026.2、GCC 主机桩和已有硬件构建产物审计。以下命令不重跑布局布线。
+**当前复现步骤**。按[快速开始](../README.md#快速开始)完成硬件与固件构建后，在仓库根目录运行以下命令。它执行 xsim 功能测试、压力测试和已有硬件构建产物审计，不重跑布局布线。
 
-```bash
-bash sim/verify/run_all.sh --strict
+```text
+uv run ax7020 verify --strict
 ```
+
+**迁移前的历史基线**。2026-12-17 的本地验证覆盖 Verilator 5.020、Vivado xsim 2026.2、GCC 主机桩和硬件构建产物审计。下文的双仿真器结果、主机测试、日志路径及统计均来自当时的流程。当前 CLI 不运行 Verilator 或 GCC 主机桩，检查总数不能直接比较。
 
 | 基线 | 检查记录 | 按根因归类 |
 |---|---|---|
@@ -158,6 +160,6 @@ bash sim/verify/run_all.sh --strict
 - 800×600 同步延迟 10 拍、有效区、分屏线、消隐、VTC 和 VDMA 几何参数通过。
 - 异步复位后输出恢复已知值，四种 DDR BGR 图案及 RGB 通道映射、UART 模式和分屏、正常停机、JTAG 产物检查与 PS 启动顺序通过。
 - 六档动态时钟参数计算中，40、25、10、200 MHz 误差均为 0.000%，74.25 → 74.28571 MHz、148.50 → 148.57143 MHz 均为 0.048%。按报告顺序反馈倍频为 6、10、52、52、6、10。
-- `bash sim/run_verilator.sh` 和 `bash sim/run_xsim.sh` 均报告 `PASS timing`、`PASS all five modes`。全套严格验证 **115 PASS / 0 BUG / 9 WARN**，退出码 0。
+- 迁移前的 Verilator 和 xsim 基础仿真 均报告 `PASS timing`、`PASS all five modes`。全套严格验证 **115 PASS / 0 BUG / 9 WARN**，退出码 0。
 - Vivado 2026.2 全量构建通过，布线后 WNS/WHS/WPWS = **+1.324/+0.051/+0.529 ns**，已导出 `.bit` 和 `.xsa`。
 - Vitis 2026.2 基于新导出的 `.xsa` 完成 `ax7020_img_proc_app.elf` 编译与链接。

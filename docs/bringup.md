@@ -9,14 +9,15 @@
 
 ## 2. 下载运行
 
-在仓库根目录使用 Vivado/Vitis 2026.2。已有配套的 `build/vivado/design_1_wrapper.bit`、`build/vitis/ps7_init.tcl` 和 `build/vitis/ax7020_img_proc.elf` 时，直接运行 `bash scripts/run_jtag.sh`。从零复现时依次执行，任一步失败先排查。
+按[快速开始](../README.md#快速开始)安装 uv 和 Vivado/Vitis 2026.2，在仓库根目录执行命令。已有配套的 `build/vivado/design_1_wrapper.bit`、`build/vitis/ps7_init.tcl` 和 `build/vitis/ax7020_img_proc.elf` 时，直接运行 `uv run ax7020 jtag`。从零复现时依次执行，任一步失败先排查。
 
-```bash
-bash sim/run_verilator.sh
-bash scripts/build_vivado.sh
-bash scripts/build_vitis.sh
-bash sim/verify/run_all.sh --strict  # 上板前全量验证，含 Verilator、xsim、GCC 主机桩和硬件构建审计
-bash scripts/run_jtag.sh
+```text
+uv run ax7020 doctor
+uv run ax7020 sim
+uv run ax7020 build-vivado
+uv run ax7020 build-vitis
+uv run ax7020 verify --strict
+uv run ax7020 jtag
 ```
 
 脚本复位系统、配置 PL、初始化 PS 并启动 ARM 核 0。预期串口打印 DDR 帧地址、菜单和 `mode=0 split=0 pattern=0`，显示器出现综合测试图。
@@ -54,5 +55,7 @@ bash scripts/run_jtag.sh
 
 - **HDMI 无信号**。检查输出接口、线缆、显示器输入源及分辨率支持。查看串口是否报告 VDMA、GPIO 初始化失败或 `Display startup failed`，确认三份下载文件来自同一次配套构建。
 - **串口无输出**。核对 USB-UART 端口、访问权限和串口参数，关闭占用端口的其他程序，发送 `h`。仍无响应时检查 JTAG 下载日志。
-- **JTAG 找不到目标或权限不足**。检查供电、启动拨码和下载器连接。确认 Linux 已安装 Xilinx 下载线驱动和 udev 规则，重新插拔下载器，确认当前用户可访问设备。
+- **JTAG 找不到目标或权限不足**。检查供电、启动拨码和下载器连接。重新插拔下载器后，按系统检查驱动和权限。
+  - **Windows**。在设备管理器中确认 JTAG 下载器无驱动告警，按下载器型号安装 AMD 下载线驱动或 Digilent Adept。串口终端选择“端口（COM 和 LPT）”下对应 USB-UART 的 COM 号。
+  - **Linux**。确认已安装 Xilinx 下载线驱动及 udev 规则，当前用户可访问 JTAG 设备。检查 USB-UART 对应的 `/dev/ttyUSB*` 节点及所属组。若设备属于 `dialout` 组，确认用户已加入该组，新增组权限后重新登录。
 - **可选，使用 XSDB 换图**。发送 `h` 读取本次启动的帧地址和 stride。准备无文件头的二进制文件，按从上到下、从左到右排列 800×600 像素，每像素依次写 B、G、R 三字节。每行 2400 字节后补 3360 字节零，满 5760 字节，共 3,456,000 字节。另开 XSDB，执行 `connect` 和 `targets -set -nocase -filter {name =~ "ARM*#0"}`，再用 `dow -data <文件路径> <帧地址>` 写入。替换两个占位符并核对地址，避免覆盖程序。用 `0` 查看原图，按 `p` 或 KEY2 会覆盖自定义图。

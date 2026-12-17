@@ -9,9 +9,7 @@
 - **开发板**：ALINX AX7020（Zynq-7020，`xc7z020clg400-2`）
 - **显示输出**：HDMI 接口电脑显示器
 - **测试输入**：无摄像头、无 SD 卡；采用 **PS + PL（VDMA）** 架构，由 Zynq PS 将静态测试图像写入 DDR3 帧缓存，经 AXI VDMA 连续读出至 PL 端纯 Verilog 图像处理流水线，实时输出到 HDMI 显示器。
-- **设计原则**：以胶水粘合现成成熟模块为主，最小化新增代码：
-  - **硬件底座**：复用 `refs/AX7020_2023.1/course_s2_vitis/14_vdma_hdmi_out` 的 PS/DDR/VDMA/HDMI 框架与引脚约束。
-  - **纯 Verilog 处理核**：复用 `refs/zynq_cam_isp_demo/xil_ip_repo/` 中的 `xil_isp_lite_1.0`（RGB→YUV/灰度）与 `xil_vip_1.0`（直方图均衡增强、3×3 Sobel 边缘检测、YUV→RGB）。
+- **模块复用**。沿用 ALINX 的 PS/DDR/VDMA/HDMI 框架与引脚约束。所需的灰度转换、直方图均衡、Sobel 和色彩转换 Verilog 核均已收录在 `rtl/third_party/`，DynClk、RGB2DVI 和 TMDS IP 位于 `ip/`。克隆本仓库即可获得全部设计源码，无需另行下载 `refs/` 参考工程。
 
 ## 功能目标
 
@@ -25,36 +23,59 @@
 
 ## Roadmap
 
-- [x] **Phase 1：纯 Verilog 封装与仿真验证**。使用 Verilator 和 Vivado xsim 检查处理结果与视频时序。
+- [x] **Phase 1：纯 Verilog 封装与仿真验证**。使用 Vivado xsim 检查处理结果与视频时序。
 - [x] **Phase 2：Vivado 硬件集成**。已导出 bitstream 和 XSA，布线后 WNS/WHS/WPWS 分别为 +1.324/+0.051/+0.529 ns。生成时钟检查问题、TIMING-36、DPIR-1 和 TIMING-18 均为 0。
 - [ ] **Phase 3：Vitis 裸机驱动与上板实测**。固件和 JTAG 脚本已就绪，待实板验收并记录结果。
 
 ## 快速开始
 
-准备 Python 3、Verilator、Vivado/Vitis 2026.2 和 XSDB，在仓库根目录执行。上板前按[上板指南](docs/bringup.md)接线并打开串口。全量验证需要 GCC 和本地 `sim/verify/`，结果见[验证问题记录](docs/verification_issues.md)。
+安装 uv 和 AMD/Xilinx Vivado、Vitis 2026.2（含 xsim 和 XSDB）。uv 自动管理 Python 3.10 及以上版本。无需 Bash、Verilator 或主机 GCC。
 
-```bash
-bash sim/run_verilator.sh
-bash sim/run_xsim.sh         # 可选，交叉验证
-bash scripts/build_vivado.sh
-bash scripts/build_vitis.sh
-bash sim/verify/run_all.sh --strict  # 上板前全量验证，含 Verilator、xsim、GCC 主机桩和硬件构建审计
-bash scripts/run_jtag.sh     # 已有配套构建产物时只需这一步
+在仓库根目录按顺序执行以下命令。Linux 终端和 Windows PowerShell、CMD 使用相同命令。
+
+```text
+uv run ax7020 doctor
+uv run ax7020 sim
+uv run ax7020 build-vivado
+uv run ax7020 build-vitis
+uv run ax7020 verify --strict
+```
+
+- `doctor` 检查 Vivado、xsim、Vitis 和 XSDB 等工具。CLI 自动搜索 `PATH`、`XILINX_VIVADO`、`XILINX_VITIS`、`XILINX_HOME` 和常用安装路径（Linux 的 `/opt/xilinx/`，Windows 的 `C:\Xilinx\`、`C:\AMD\`）。若显示 `[MISSING]`，可在相应子命令后加 `--vivado-dir` 或 `--vitis-dir` 指定安装目录。手动指定的路径仅对本次调用有效。
+- `sim` 运行 xsim 基础仿真，检查视频时序和五种模式的像素结果。
+- `build-vivado` 执行综合、实现和时序检查，导出 bitstream 与 XSA。加 `--validate` 仅校验 Block Design，不生成后续构建所需的 XSA。
+- `build-vitis` 使用 XSA 构建裸机固件，生成 `.elf` 和 `ps7_init.tcl`。
+- `verify --strict` 运行 xsim 功能测试和压力测试，审计已有硬件构建产物。历史结果见[验证问题记录](docs/verification_issues.md)。
+
+按[上板指南](docs/bringup.md)接线并打开串口。已有配套构建产物时，只需执行下载命令。
+
+```text
+uv run ax7020 jtag
 ```
 
 预期 HDMI 输出为 800×600 @ 60 Hz（像素时钟 40 MHz）。串口设为 115200 8N1，发送 `h` 查看菜单。
+
+### 单元测试与清理
+
+- 运行 CLI 单元测试用 `uv run python -m unittest discover -s tests -v`。
+- `uv run ax7020 clean` 默认删除 `build/` 下全部四类产物。可用 `--target` 指定 `sim`、`verify`、`vivado`、`vitis` 或 `all`，例如 `uv run ax7020 clean --target sim` 仅清理基础仿真产物。
 
 ## 目录结构
 
 ```text
 .
+├── pyproject.toml   # Python 项目配置与 CLI 入口
+├── uv.lock          # uv 锁文件
+├── .gitattributes   # Git 文件属性
 ├── rtl/             # 图像处理顶层与第三方 Verilog 模块
 ├── ip/              # 动态时钟、RGB2DVI 和 TMDS IP
 ├── constr/          # AX7020 引脚与时序约束
-├── scripts/         # Vivado、Vitis 构建与 JTAG 下载脚本
+├── scripts/         # Vivado 与 JTAG Tcl 脚本、Vitis 构建脚本
+│   └── ax7020/      # 跨平台 Python CLI
 ├── sim/             # 仿真激励、Testbench 与结果检查
+│   └── verify/      # 功能测试、压力测试与硬件构建审计
 ├── sw/              # 裸机程序与显示驱动
-├── docs/            # 上板指南与验证问题追踪记录（bringup.md、verification_issues.md）
-├── build/           # 本地构建与仿真产物（忽略）
-└── refs/            # 本地参考工程（忽略）
+├── tests/           # Python 单元测试
+├── docs/            # 上板指南与验证记录
+└── build/           # 本地生成的构建与仿真产物（Git 忽略）
 ```
