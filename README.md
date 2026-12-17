@@ -25,27 +25,35 @@
 
 ## Roadmap
 
-- [ ] **Phase 1：纯 Verilog 胶水封装与仿真验证**
-  - 抽取并粘合 `isp_csc`、`vip_hist_equ`、`vip_sobel`、`vip_yuv2rgb` 等现成模块，加入模式选择与左右分屏对比（对齐原图与处理通路延迟）。
-  - 构建仿真 Testbench（支持静态图片输入与处理结果图导出），使用 Verilator 与 Vivado xsim 完成功能与时序仿真验证。
-- [ ] **Phase 2：AX7020 Vivado 硬件工程集成**
-  - 以 Tcl 脚本方式基于 AX7020 `14_vdma_hdmi_out` 搭建工程，将图像处理 IP 串入 VDMA→HDMI 通路，完成 Vivado 2026.2 IP 升级、综合、实现并导出 `.bit` 与 `.xsa`。
-- [ ] **Phase 3：Vitis 裸机驱动与上板实测**
-  - 编译裸机程序将静态测试图加载至 DDR 帧缓存，实现串口/按键切换处理模式与左右分屏开关，接 HDMI 显示器完成上板实测与效果记录。
+- [x] **Phase 1：纯 Verilog 封装与仿真验证**。使用 Verilator 和 Vivado xsim 检查处理结果与视频时序。
+- [x] **Phase 2：Vivado 硬件集成**。已导出 bitstream 和 XSA，本次实现 WNS 为 +1.588 ns。
+- [ ] **Phase 3：Vitis 裸机驱动与上板实测**。固件和 JTAG 脚本已就绪，待实板验收并记录结果。
 
-## 目录结构（规划）
+## 快速开始
+
+准备 Python 3、Verilator、Vivado/Vitis 2026.2 和 XSDB，在仓库根目录执行。上板前按[上板指南](docs/bringup.md)接线并打开串口。
+
+```bash
+bash sim/run_verilator.sh
+bash sim/run_xsim.sh         # 可选，交叉验证
+bash scripts/build_vivado.sh
+bash scripts/build_vitis.sh
+bash scripts/run_jtag.sh     # 已有配套构建产物时只需这一步
+```
+
+预期 HDMI 输出为 800×600 @ 60 Hz（像素时钟 40 MHz）。串口设为 115200 8N1，发送 `h` 查看菜单。
+
+## 目录结构
 
 ```text
 .
-├── AGENTS.md        # 多 Agent 协作与工程规范
-├── README.md        # 项目说明与 Roadmap
-├── .gitignore       # Vivado/Vitis/本地环境忽略规则
-├── rtl/             # 胶水 Verilog 顶层与模式/分屏封装
-├── ip/              # 轻量定制 IP 源码（如需要）
-├── constr/          # AX7020 引脚与时序约束 (.xdc)
-├── scripts/         # Vivado / Vitis 一键构建 Tcl 与辅助脚本
-├── sim/             # 仿真 Testbench 与测试图转换脚本
-├── sw/              # Vitis 裸机 C 源码
-├── build/           # [Ignored] Vivado/Vitis 构建产物
-└── refs/            # [Ignored] 本地参考仓库
+├── rtl/             # 图像处理顶层与第三方 Verilog 模块
+├── ip/              # 动态时钟、RGB2DVI 和 TMDS IP
+├── constr/          # AX7020 引脚与时序约束
+├── scripts/         # Vivado、Vitis 构建与 JTAG 下载脚本
+├── sim/             # 仿真激励、Testbench 与结果检查
+├── sw/              # 裸机程序与显示驱动
+├── docs/            # 上板与验收指南
+├── build/           # 本地构建与仿真产物（忽略）
+└── refs/            # 本地参考工程（忽略）
 ```
