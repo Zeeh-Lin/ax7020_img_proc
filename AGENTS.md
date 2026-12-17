@@ -45,3 +45,11 @@
   - `.codex-tasks/`（Codex 调度日志与临时任务文件）
   - `.envrc`（含本机路径与许可证路径）
 - **BD（Block Design）变更原则**：所有 Block Design 修改必须落盘为 `scripts/` 下的 Tcl（如 `write_bd_tcl` 或参数化重建脚本），确保删除 `build/` 后可一键重建。
+
+## Collaboration Routing (Antigravity / agy only)
+
+- **Applies ONLY to Antigravity (`agy`) acting as the front-end orchestrator.**
+- For every engineering task in this repository (code reading/tracing, edits, bug fixes, feature implementation, refactoring, architecture/patch review), collaboration mode is enabled by default: load and follow the `codex-worker` skill (`SKILL.md`) starting at **Stage 0: TRIAGE & ROUTE** before reading business source files.
+- Skip `codex-worker` only for pure general-knowledge Q&A unrelated to this repository, or when the user explicitly opts out for the current turn.
+- First response to any engineering task must begin with the `[TASK: ...] [ROUTE: ...] [ATTEMPT: ...] [EFFORT: ...]` header so activation is observable.
+- **If you are running as a Codex CLI worker (`codex exec`)**: ignore this section completely; follow only the supplied task spec and never invoke `codex-worker` or `run-codex.*`.

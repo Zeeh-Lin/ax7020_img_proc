@@ -5,6 +5,8 @@
 refs/
 build/
 .codex-tasks/
+.agents/
+AGENTS.md
 
 # ==========================================
 # Vivado generated files & artifacts
