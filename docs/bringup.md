@@ -15,6 +15,7 @@
 bash sim/run_verilator.sh
 bash scripts/build_vivado.sh
 bash scripts/build_vitis.sh
+bash sim/verify/run_all.sh --strict  # 上板前全量验证，含 Verilator、xsim、GCC 主机桩和硬件构建审计
 bash scripts/run_jtag.sh
 ```
 
@@ -47,6 +48,7 @@ bash scripts/run_jtag.sh
 - [ ] `3` 3×3 Sobel。矩形边缘、斜叉和彩条交界处突出，平坦区域较暗。
 - [ ] 按 `s`，左半保留原图，右半显示 Sobel 结果。按 KEY1 恢复全屏。
 - [ ] 按 KEY0 从模式 3 回到直通。交替用 `p` 和 KEY2 切图，依次确认 1 黑白棋盘格（每格 32×32）、2 从左黑到右白的灰阶渐变、3 白红绿蓝黄青品红黑八条竖带、0 综合图。
+- [ ] 对照[板级风险记录](verification_issues.md)，用 `p`/KEY2 连续换图检查单帧缓存撕裂，短按和长按检查消抖效果，确认冷启动和热插拔后 HDMI 均能锁定 800×600。
 
 ## 5. 常见问题与自定义图片
 

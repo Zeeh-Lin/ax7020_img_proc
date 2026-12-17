@@ -26,18 +26,19 @@
 ## Roadmap
 
 - [x] **Phase 1：纯 Verilog 封装与仿真验证**。使用 Verilator 和 Vivado xsim 检查处理结果与视频时序。
-- [x] **Phase 2：Vivado 硬件集成**。已导出 bitstream 和 XSA，本次实现 WNS 为 +1.588 ns。
+- [x] **Phase 2：Vivado 硬件集成**。已导出 bitstream 和 XSA，布线后 WNS/WHS/WPWS 分别为 +1.324/+0.051/+0.529 ns。生成时钟检查问题、TIMING-36、DPIR-1 和 TIMING-18 均为 0。
 - [ ] **Phase 3：Vitis 裸机驱动与上板实测**。固件和 JTAG 脚本已就绪，待实板验收并记录结果。
 
 ## 快速开始
 
-准备 Python 3、Verilator、Vivado/Vitis 2026.2 和 XSDB，在仓库根目录执行。上板前按[上板指南](docs/bringup.md)接线并打开串口。
+准备 Python 3、Verilator、Vivado/Vitis 2026.2 和 XSDB，在仓库根目录执行。上板前按[上板指南](docs/bringup.md)接线并打开串口。全量验证需要 GCC 和本地 `sim/verify/`，结果见[验证问题记录](docs/verification_issues.md)。
 
 ```bash
 bash sim/run_verilator.sh
 bash sim/run_xsim.sh         # 可选，交叉验证
 bash scripts/build_vivado.sh
 bash scripts/build_vitis.sh
+bash sim/verify/run_all.sh --strict  # 上板前全量验证，含 Verilator、xsim、GCC 主机桩和硬件构建审计
 bash scripts/run_jtag.sh     # 已有配套构建产物时只需这一步
 ```
 
@@ -53,7 +54,7 @@ bash scripts/run_jtag.sh     # 已有配套构建产物时只需这一步
 ├── scripts/         # Vivado、Vitis 构建与 JTAG 下载脚本
 ├── sim/             # 仿真激励、Testbench 与结果检查
 ├── sw/              # 裸机程序与显示驱动
-├── docs/            # 上板与验收指南
+├── docs/            # 上板指南与验证问题追踪记录（bringup.md、verification_issues.md）
 ├── build/           # 本地构建与仿真产物（忽略）
 └── refs/            # 本地参考工程（忽略）
 ```
