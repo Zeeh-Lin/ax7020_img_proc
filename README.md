@@ -29,7 +29,7 @@
 
 ## 快速开始
 
-安装 uv 和 AMD/Xilinx Vivado、Vitis 2026.2（含 xsim 和 XSDB）。uv 自动管理 Python 3.10 及以上版本。无需 Bash、Verilator 或主机 GCC。
+安装 uv 和 AMD/Xilinx Vivado、Vitis 2026.2（含 xsim 和 XSDB）。uv 自动管理 Python 3.10 及以上版本。完整验证还需 Verilator 及其构建工具链和主机 C 编译器。
 
 在仓库根目录按顺序执行以下命令。Linux 终端和 Windows PowerShell、CMD 使用相同命令。
 
@@ -42,10 +42,10 @@ uv run ax7020 verify --strict
 ```
 
 - `doctor` 检查 Vivado、xsim、Vitis 和 XSDB 等工具。CLI 自动搜索 `PATH`、`XILINX_VIVADO`、`XILINX_VITIS`、`XILINX_HOME` 和常用安装路径（Linux 的 `/opt/xilinx/`，Windows 的 `C:\Xilinx\`、`C:\AMD\`）。若显示 `[MISSING]`，可在相应子命令后加 `--vivado-dir` 或 `--vitis-dir` 指定安装目录。手动指定的路径仅对本次调用有效。
-- `sim` 运行 xsim 基础仿真，检查视频时序和五种模式的像素结果。
+- `sim` 默认运行 xsim 基础仿真，可用 `--simulator verilator` 或 `--simulator both` 切换，检查视频时序和五种模式的像素结果。
 - `build-vivado` 执行综合、实现和时序检查，导出 bitstream 与 XSA。加 `--validate` 仅校验 Block Design，不生成后续构建所需的 XSA。
 - `build-vitis` 使用 XSA 构建裸机固件，生成 `.elf` 和 `ps7_init.tcl`。
-- `verify --strict` 运行 xsim 功能测试和压力测试，审计已有硬件构建产物。历史结果见[验证问题记录](docs/verification_issues.md)。
+- `verify --strict` 自动探测工具，用 Verilator 和 xsim 做功能交叉比对与压力测试，并运行主机 C 固件测试、Verilator `-Wall` 严格检查、xvlog 语法检查、硬件构建产物审计和 Python CLI 单元测试。出现 `BUG` 时失败。至少需要一种仿真器，缺少可选工具或报告时标记 `[SKIP]`。加 `--require-all` 要求零跳过。详见[验证套件](docs/verification_suite.md)。
 
 按[上板指南](docs/bringup.md)接线并打开串口。已有配套构建产物时，只需执行下载命令。
 
@@ -73,9 +73,11 @@ uv run ax7020 jtag
 ├── scripts/         # Vivado 与 JTAG Tcl 脚本、Vitis 构建脚本
 │   └── ax7020/      # 跨平台 Python CLI
 ├── sim/             # 仿真激励、Testbench 与结果检查
-│   └── verify/      # 功能测试、压力测试与硬件构建审计
+│   └── verify/      # RTL 功能与压力测试、主机固件测试及构建审计
 ├── sw/              # 裸机程序与显示驱动
 ├── tests/           # Python 单元测试
-├── docs/            # 上板指南与验证记录
+├── docs/            # 上板指南、验证套件与问题记录
 └── build/           # 本地生成的构建与仿真产物（Git 忽略）
 ```
+
+验证文档包括[验证套件](docs/verification_suite.md)和[验证问题记录](docs/verification_issues.md)。

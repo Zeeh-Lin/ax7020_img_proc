@@ -80,6 +80,45 @@ def find_tool(
     return search(version_bins(map(Path, roots), family))
 
 
+def _host_tool(key, names, env, platform):
+    env = os.environ if env is None else env
+    search_path = env.get("PATH", "")
+    if env.get(key):
+        override = Path(env[key])
+        if override.is_file():
+            return override.absolute()
+        if override.is_dir():
+            for name in names:
+                if (override / name).is_file():
+                    return (override / name).absolute()
+        else:
+            names = (str(override), *names)
+    for name in names:
+        match = shutil.which(name, path=search_path)
+        if match:
+            return Path(match).absolute()
+        if is_windows(platform) and os.name != "nt" and search_path:
+            for directory in search_path.split(os.pathsep):
+                candidate = Path(directory) / name
+                if candidate.is_file():
+                    return candidate.absolute()
+    return None
+
+
+def find_verilator(*, env=None, platform=None) -> Path | None:
+    names = ("verilator.exe", "verilator") if is_windows(platform) else ("verilator",)
+    return _host_tool("VERILATOR", names, env, platform)
+
+
+def find_c_compiler(*, env=None, platform=None) -> Path | None:
+    names = (
+        ("gcc.exe", "clang.exe", "cl.exe", "gcc", "clang", "cl")
+        if is_windows(platform)
+        else ("gcc", "clang", "cc")
+    )
+    return _host_tool("CC", names, env, platform)
+
+
 def require_tool(name, **kwargs) -> Path:
     path = find_tool(name, **kwargs)
     if not path:
@@ -109,6 +148,7 @@ def run_command(
     env: Mapping[str, str] | None = None,
     log_file: Path | None = None,
     stream: bool = True,
+    timeout: float | None = None,
 ) -> subprocess.CompletedProcess[str]:
     args = list(map(str, cmd))
     lines = []
@@ -128,7 +168,17 @@ def run_command(
             encoding="utf-8",
             errors="replace",
         ) as proc:
-            for line in proc.stdout:
+            try:
+                output = (
+                    proc.stdout
+                    if timeout is None
+                    else [proc.communicate(timeout=timeout)[0]]
+                )
+            except subprocess.TimeoutExpired as exc:
+                proc.kill()
+                proc.stdout.close()
+                raise RuntimeError(f"{args[0]} timed out after {timeout}s") from exc
+            for line in output:
                 lines.append(line)
                 if stream:
                     print(line, end="", flush=True)

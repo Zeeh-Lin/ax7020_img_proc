@@ -1,4 +1,5 @@
 """Read existing implementation results and audit current sources independently."""
+from collections import Counter
 import shutil
 from pathlib import Path
 import re
@@ -16,17 +17,37 @@ def read(name):
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-def run_audit(xvlog_path=None):
+def run_audit(xvlog_path=None, verilator_path=None):
+    work = REPO_ROOT / "build/verify/lint"
+    work.mkdir(parents=True, exist_ok=True)
+    rtl = REPO_ROOT / "rtl"
+    sources = [*sorted((rtl / "third_party").glob("*.v")), rtl / "img_proc_top.v"]
+    verilator = verilator_path or shutil.which("verilator")
+    if verilator:
+        result = subprocess.run(
+            [verilator, "--lint-only", "-Wall", "-Irtl", "-Irtl/third_party",
+             "--top-module", "img_proc_top", *sources],
+            cwd=REPO_ROOT, encoding="utf-8", errors="replace",
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        )
+        (work.parent / "lint.log").write_text(result.stdout, encoding="utf-8")
+        warnings = Counter(re.findall(r"^%Warning-(\w+):", result.stdout, re.M))
+        errors = [line for line in result.stdout.splitlines() if line.startswith("%Error")]
+        if (result.returncode and not warnings) or any(
+            not (warnings and line.startswith("%Error: Exiting due to") and "warning" in line)
+            for line in errors
+        ):
+            raise RuntimeError(f"verilator lint failed: {result.stdout[-1500:]}")
+        check(not warnings, f"strict verilator -Wall lint {dict(warnings)}")
+    else:
+        print("[SKIP] verilator unavailable")
+
     tool = xvlog_path or shutil.which("xvlog")
     if tool:
-        work = REPO_ROOT / "build/verify/lint"
-        work.mkdir(parents=True, exist_ok=True)
-        rtl = REPO_ROOT / "rtl"
-        sources = [*sorted((rtl / "third_party").glob("*.v")), rtl / "img_proc_top.v"]
         result = subprocess.run([str(Path(tool).resolve()), *sources], cwd=work,
                                 encoding="utf-8", errors="replace",
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        (work.parent / "lint.log").write_text(result.stdout, encoding="utf-8")
+        (work.parent / "xvlog.log").write_text(result.stdout, encoding="utf-8")
         if result.returncode:
             raise RuntimeError(f"xvlog failed: {result.stdout[-1500:]}")
         check(True, "xvlog RTL syntax")

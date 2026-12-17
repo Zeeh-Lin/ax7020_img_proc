@@ -4,7 +4,7 @@ import shutil
 import sys
 from pathlib import Path
 from . import vivado, vitis, jtag, sim, verify
-from .env import REPO_ROOT, find_tool
+from .env import REPO_ROOT, find_tool, find_verilator, find_c_compiler
 
 TARGETS = ("sim", "verify", "vivado", "vitis")
 
@@ -22,6 +22,8 @@ def doctor(args):
             )
             print(name, path or "[MISSING]")
             missing |= path is None
+    print("verilator", find_verilator() or "[SKIP] optional")
+    print("C compiler", find_c_compiler() or "[SKIP] optional")
     return int(missing)
 
 
@@ -57,7 +59,12 @@ def main(argv=None):
         if name == "build-vivado":
             sub.add_argument("--validate", action="store_true")
             sub.add_argument("--jobs", type=int, default=8)
+        if name == "sim":
+            sub.add_argument(
+                "--simulator", choices=("xsim", "verilator", "both"), default="xsim"
+            )
         if name == "verify":
+            sub.add_argument("--require-all", action="store_true")
             sub.add_argument("--strict", action="store_true")
         if name == "clean":
             sub.add_argument("--target", choices=("all", *TARGETS), default="all")

@@ -78,6 +78,33 @@ class CliTests(unittest.TestCase):
             cli.clean(cli.argparse.Namespace(target="sim"))
         self.assertTrue(outside.exists())
 
+    def test_host_tools(self):
+        path = {"PATH": str(self.root)}
+        self.assertIsNone(env.find_verilator(env=path))
+        self.assertIsNone(env.find_c_compiler(env=path))
+        gcc = self.tool("gcc.exe")
+        verilator = self.tool("verilator.exe")
+        self.assertEqual(env.find_c_compiler(env=path, platform="win32"), gcc)
+        self.assertEqual(env.find_verilator(env=path, platform="win32"), verilator)
+        custom = self.tool("custom")
+        self.assertEqual(env.find_c_compiler(env=dict(path, CC=str(custom))), custom)
+        self.assertEqual(
+            env.find_verilator(env=dict(path, VERILATOR=str(custom))), custom
+        )
+        self.assertEqual(
+            env.find_verilator(env={"VERILATOR": str(self.root)}, platform="win32"),
+            verilator,
+        )
+        self.tool("clang")
+        gcc = self.tool("gcc")
+        self.assertEqual(env.find_c_compiler(env=path, platform="linux"), gcc)
+
+    def test_timeout(self):
+        with self.assertRaisesRegex(RuntimeError, "timed out"):
+            env.run_command(
+                [sys.executable, "-c", "import time; time.sleep(5)"], timeout=0.1
+            )
+
     def test_audit(self):
         audit = runpy.run_path(str(env.REPO_ROOT / "sim/verify/audit_hw_build.py"))
         with (
@@ -85,6 +112,7 @@ class CliTests(unittest.TestCase):
             redirect_stdout(io.StringIO()) as log,
         ):
             audit["run_audit"]()
+        self.assertIn("[SKIP] verilator", log.getvalue())
         self.assertIn("[SKIP] xvlog", log.getvalue())
         self.assertIn("JTAG artifact guard", log.getvalue())
 
@@ -98,6 +126,23 @@ class CliTests(unittest.TestCase):
         ):
             self.assertEqual(cli.main(["verify", "--strict"]), 1)
             self.assertEqual(cli.main(["verify"]), 0)
+
+    def test_require_all(self):
+        with (
+            patch.object(cli.verify, "REPO_ROOT", self.root),
+            patch.object(
+                cli.verify,
+                "suite",
+                side_effect=lambda *_: print("[PASS] ok\n[WARN] issue\n[SKIP] missing"),
+            ),
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(cli.main(["verify", "--strict"]), 0)
+            self.assertEqual(cli.main(["verify", "--require-all"]), 1)
+            report = (self.root / "build/verify/report.txt").read_text(encoding="utf-8")
+            self.assertTrue(
+                report.endswith("PASS   BUG    WARN   SKIP\n1      0      1      1\n")
+            )
 
     def test_log(self):
         log = self.root / "log.txt"

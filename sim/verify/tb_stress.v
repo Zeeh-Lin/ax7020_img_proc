@@ -58,6 +58,38 @@ module tb_stress;
    bad=errors+(seen!=total);
  end
  endtask
+ reg color_valid=0, gray_valid=0;
+ reg [23:0] color=0;
+ reg [7:0] gray=0;
+ wire [7:0] cy,cu,cv;
+ wire c_valid,c_sync,rgb_valid,gray_out;
+ wire [23:0] rgb,gray_rgb;
+ isp_csc #(8,64,48) csc(clk&~large_en,rst,color_valid,1'b0,
+     color[23:16],color[15:8],color[7:0],c_valid,c_sync,cy,cu,cv);
+ vip_yuv2rgb #(8,64,48) convert(clk&~large_en,rst,c_valid,c_sync,
+     cy,cu,cv,rgb_valid,,rgb[23:16],rgb[15:8],rgb[7:0]);
+ vip_yuv2rgb #(8,64,48) neutral(clk&~large_en,rst,gray_valid,1'b0,
+     gray,8'd128,8'd128,gray_out,,gray_rgb[23:16],gray_rgb[15:8],gray_rgb[7:0]);
+
+ task check_color;
+ input [23:0] sample;
+ integer channel;
+ reg [8:0] actual,wanted;
+ begin
+   color=sample; color_valid=1; tick;
+   color_valid=0; repeat(6) tick;
+   if(rgb_valid!==1'b1 || ^rgb===1'bx) bad=bad+1;
+   for(channel=0;channel<24;channel=channel+8) begin
+     actual={1'b0,rgb[channel+:8]};
+     wanted={1'b0,sample[channel+:8]};
+     // isp_csc >> 8 truncation compounds in blue (dY + 1.772*dU), up to 2 LSB for these samples.
+     if(actual>wanted+9'd2 || wanted>actual+9'd2) begin
+       $display("Color sample %h actual=%h channel_lsb=%0d",sample,rgb,channel);
+       bad=bad+1;
+     end
+   end
+ end
+ endtask
  initial begin
    large_en=1;
    repeat(5) @(negedge clk);
@@ -81,6 +113,16 @@ module tb_stress;
    large_en=0; rst=0; h=0; d=0; v=0;
    repeat(5) tick;
    rst=1; unknowns=0;
+   bad=0;
+   for(i=0;i<256;i=i+1) begin
+     gray=i[7:0]; gray_valid=1; tick;
+     gray_valid=0; repeat(3) tick;
+     if(gray_out!==1'b1 || gray_rgb!=={3{gray}}) bad=bad+1;
+   end
+   check_color(24'hff4000);
+   check_color(24'h00ff40);
+   check_color(24'h4000ff);
+   result(0, bad, "RTL CSC/YUV2RGB gray and color round-trip");
    histogram(320,512,250,0);
    histogram(320,512,100,0);
    histogram(120,512,200,255);
