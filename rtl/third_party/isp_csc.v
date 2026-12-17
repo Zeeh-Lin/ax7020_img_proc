@@ -92,8 +92,8 @@ module isp_csc
 		end
 		else begin
 			data_y <= y_r + y_g + y_b;
-			data_u <= u_b - u_r - u_g + (1'b1 << (BITS-1+8)); //compatible 10bit RGB
-			data_v <= v_r - v_g - v_b + (1'b1 << (BITS-1+8));
+			data_u <= u_b - u_r - u_g + ({1'b1,{(BITS+7){1'b0}}}); //compatible 10bit RGB
+			data_v <= v_r - v_g - v_b + ({1'b1,{(BITS+7){1'b0}}});
 		end
 	end
 
@@ -116,4 +116,6 @@ module isp_csc
 	assign out_y = out_href ? data_y[BITS-1+8:8] : {BITS{1'b0}};
 	assign out_u = out_href ? data_u[BITS-1+8:8] : {BITS{1'b0}};
 	assign out_v = out_href ? data_v[BITS-1+8:8] : {BITS{1'b0}};
+	wire unused_fraction = &{data_y[7:0], data_u[7:0], data_v[7:0]};
+	initial if (WIDTH < 1 || HEIGHT < 1) $error("Invalid frame dimensions");
 endmodule

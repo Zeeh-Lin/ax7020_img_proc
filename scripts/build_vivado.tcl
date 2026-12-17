@@ -36,5 +36,27 @@ if {[get_property PROGRESS $run] ne "100%" || ![string match "*Complete!*" $stat
 open_run impl_1
 report_timing_summary -file $report_dir/timing_summary.rpt
 report_utilization -file $report_dir/utilization.rpt
+# Require measured setup and hold slack before exporting hardware.
+foreach {metric mode} {WNS -setup WHS -hold} {
+    set path [get_timing_paths -max_paths 1 $mode]
+    if {![llength $path]} {
+        error "No timing path for $metric"
+    }
+    set slack [get_property SLACK $path]
+    if {![string is double -strict $slack] || $slack < 0.0} {
+        error "Timing failed: $metric = $slack ns"
+    }
+}
+
+set summary_file [open $report_dir/timing_summary.rpt r]
+set summary [read $summary_file]
+close $summary_file
+if {![regexp {checking generated_clocks\s+\(([0-9]+)\)} $summary -> invalid_clocks]} {
+    error "Missing generated clock check in timing_summary.rpt"
+}
+if {$invalid_clocks != 0} {
+    error "Invalid generated clocks: $invalid_clocks (see timing_summary.rpt)"
+}
+
 file copy -force [get_property DIRECTORY $run]/design_1_wrapper.bit $out/design_1_wrapper.bit
 write_hw_platform -fixed -include_bit -force -file $out/design_1_wrapper.xsa

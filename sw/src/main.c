@@ -134,9 +134,11 @@ int main(void)
             pressed |= 2;
         else if (c == 'p' || c == 'P')
             pressed |= 4;
-        else if (c == 'h' || c == 'H' || c == '?')
+        else if (c == 'h' || c == 'H' || c == '?') {
             menu();
-        else if (!pressed)
+            if (!pressed)
+                continue;
+        } else if (!pressed)
             continue;
 
         if (pressed & 1)

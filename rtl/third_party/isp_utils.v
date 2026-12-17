@@ -12,6 +12,7 @@
 
 
 /* Simple Dual-Port RAM */
+/* verilator lint_off DECLFILENAME */
 module simple_dp_ram
 #(
 	parameter DW = 8,
@@ -42,6 +43,7 @@ module simple_dp_ram
 	assign rdata = q;
 endmodule
 
+/* verilator lint_on DECLFILENAME */
 /* Full/True Dual-Port RAM */
 module full_dp_ram
 #(
@@ -96,7 +98,7 @@ module shift_register
 )
 (
 	input                clock,
-	input                clken,
+	input                clken, rst_n, frame_rst,
 	input  [BITS-1:0]    shiftin,
 	output [BITS-1:0]    shiftout,
 	output [BITS*LINES-1:0] tapsx
@@ -106,27 +108,18 @@ module shift_register
 	localparam RAM_AW = clogb2(RAM_SZ);
 
 	reg [RAM_AW-1:0] pos_r;
-	wire [RAM_AW-1:0] pos = pos_r < RAM_SZ ? pos_r : (RAM_SZ[RAM_AW-1:0] - 1'b1);
-	always @ (posedge clock) begin
-		if (clken) begin
-			if (pos_r < RAM_SZ - 1)
-				pos_r <= pos_r + 1'b1;
-			else
-				pos_r <= 0;
-		end
+	localparam [RAM_AW-1:0] LAST = RAM_SZ[RAM_AW-1:0] - 1'b1;
+	always @(posedge clock or negedge rst_n) begin
+		if (!rst_n) pos_r <= 0;
+		else if (frame_rst) pos_r <= 0;
+		else if (clken) pos_r <= pos_r == LAST ? 0 : pos_r + 1'b1;
 	end
 
-	reg [BITS-1:0] in_r;
-	always @ (posedge clock) begin
-		if (clken) begin
-			in_r <= shiftin;
-		end
-	end
 	wire [BITS-1:0] line_out[LINES-1:0];
 	generate
 		genvar i;
 		for (i = 0; i < LINES; i = i + 1) begin : gen_ram_inst
-			simple_dp_ram #(BITS, RAM_AW, RAM_SZ) u_ram(clock, clken, pos, (i > 0 ? line_out[i-1] : in_r), clken, pos, line_out[i]);
+			simple_dp_ram #(BITS, RAM_AW, RAM_SZ) u_ram(clock, clken, pos_r, (i > 0 ? line_out[i-1] : shiftin), clken, pos_r, line_out[i]);
 		end
 	endgenerate
 
@@ -283,6 +276,7 @@ module async_fifo
 			raddr <= raddr;
 	end
 
+	wire [DW-1:0] unused_read_a;
 	full_dp_ram #(
 			.DW          (DW),
 			.AW          (AW)
@@ -292,7 +286,7 @@ module async_fifo
 			.ren_a       (1'b0),
 			.addr_a      (waddr[AW-1:0]),
 			.wdata_a     (wdata),
-			.rdata_a     (),
+			.rdata_a     (unused_read_a),
 			.clk_b       (rclk),
 			.wen_b       (1'b0),
 			.ren_b       (rd_flag),
@@ -448,7 +442,7 @@ module shift_div_uint
 	//被除数&除数buffer  因需要BITS级流水线 故需要BITS个寄存器
 	reg  [BITS*2-1:0] num_tmp [BITS-1:0];
 	reg  [BITS*2-1:0] den_tmp [BITS-1:0];
-	wire [BITS*2-1:0] num_tmp_in = {{BITS{1'b0}}, num};
+	wire [BITS*2-2:0] num_tmp_in = {{(BITS-1){1'b0}}, num};
 	wire [BITS*2-1:0] den_tmp_in = {den, {BITS{1'b0}}};
 	always @ (posedge clk or negedge rst_n) begin : _blk_run
 		integer i;

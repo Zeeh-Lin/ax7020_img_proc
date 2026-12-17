@@ -261,13 +261,15 @@ static const u32 filter_lookup_low[64] = {
 /*					Procedure Declarations						*/
 /* ------------------------------------------------------------ */
 
+#define DYNCLK_POLL_TIMEOUT 10000U
+
 u32 ClkCountCalc(u32 divide);
 u32 ClkDivider(u32 divide);
 u32 ClkFindReg (ClkConfig *regValues, ClkMode *clkParams);
 void ClkWriteReg (ClkConfig *regValues, u32 dynClkAddr);
 double ClkFindParams(double freq, ClkMode *bestPick);
-void ClkStart(u32 dynClkAddr);
-void ClkStop(u32 dynClkAddr);
+int ClkStart(u32 dynClkAddr);
+int ClkStop(u32 dynClkAddr);
 
 
 #endif /* DYNCLK_H_ */

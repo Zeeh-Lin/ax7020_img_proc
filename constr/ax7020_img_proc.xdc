@@ -42,4 +42,14 @@ set_property IOSTANDARD LVCMOS33 [get_ports {key[2]}]
 set_property PACKAGE_PIN R17 [get_ports {key[3]}]
 set_property IOSTANDARD LVCMOS33 [get_ports {key[3]}]
 
-set_false_path -to [get_cells -quiet -hier -filter {NAME =~ *img_proc_0*/*_s1_reg*}]
+set cfg_sync_cells [get_cells -hier -filter {NAME =~ *img_proc_0*/*_s1_reg*}]
+if {[llength $cfg_sync_cells] == 0} {
+    error "No stage-1 CDC synchronizer cells matched for img_proc_0"
+}
+set_false_path -to $cfg_sync_cells
+
+# Buttons and indicator LEDs have no synchronous external timing requirement.
+set_input_delay 0.0 -clock [get_clocks clk_fpga_0] [get_ports {key[*]}]
+set_false_path -from [get_ports {key[*]}]
+set_output_delay 0.0 -clock [get_clocks clk_fpga_0] [get_ports {led[*]}]
+set_false_path -to [get_ports {led[*]}]

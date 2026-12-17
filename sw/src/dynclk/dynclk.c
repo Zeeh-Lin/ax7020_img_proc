@@ -219,18 +219,24 @@ double ClkFindParams(double freq, ClkMode *bestPick)
 }
 
 
-void ClkStart(u32 dynClkAddr)
+int ClkStart(u32 dynClkAddr)
 {
 	Xil_Out32(dynClkAddr + OFST_DYNCLK_CTRL, (1 << BIT_DYNCLK_START));
-	while(!(Xil_In32(dynClkAddr + OFST_DYNCLK_STATUS) & (1 << BIT_DYNCLK_RUNNING)));
-
-	return;
+	for (u32 i = 0; i < DYNCLK_POLL_TIMEOUT; ++i)
+	{
+		if ((Xil_In32(dynClkAddr + OFST_DYNCLK_STATUS) & (1 << BIT_DYNCLK_RUNNING)))
+			return 0;
+	}
+	return 1;
 }
 
-void ClkStop(u32 dynClkAddr)
+int ClkStop(u32 dynClkAddr)
 {
 	Xil_Out32(dynClkAddr + OFST_DYNCLK_CTRL, 0);
-	while((Xil_In32(dynClkAddr + OFST_DYNCLK_STATUS) & (1 << BIT_DYNCLK_RUNNING)));
-
-	return;
+	for (u32 i = 0; i < DYNCLK_POLL_TIMEOUT; ++i)
+	{
+		if (!(Xil_In32(dynClkAddr + OFST_DYNCLK_STATUS) & (1 << BIT_DYNCLK_RUNNING)))
+			return 0;
+	}
+	return 1;
 }

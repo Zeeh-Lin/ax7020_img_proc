@@ -32,7 +32,7 @@ module vip_hist_equ
 );
 
 	localparam PIX_TOTAL = WIDTH * HEIGHT;
-	localparam HIST_BITS = clogb2(PIX_TOTAL);
+	localparam HIST_BITS = clogb2(PIX_TOTAL) + 1;
 
 	reg prev_vsync;
 	always @ (posedge pclk or negedge rst_n) begin
@@ -103,15 +103,10 @@ module vip_hist_equ
 		if (!rst_n) begin
 			hist_sum_runn_1 <= 0;
 			hist_sum_addr_1 <= 0;
-			hist_sum_data_1 <= 0;
 		end
 		else begin
 			hist_sum_runn_1 <= hist_sum_runn_0;
 			hist_sum_addr_1 <= hist_sum_addr_0;
-			if (hist_sum_runn_0)
-				hist_sum_data_1 <= hist_sum_data_1 + hist_data;
-			else
-				hist_sum_data_1 <= 0;
 		end
 	end
 
@@ -123,15 +118,18 @@ module vip_hist_equ
 		if (!rst_n) begin
 			hist_sum_runn_2 <= 0;
 			hist_sum_addr_2 <= 0;
-			hist_sum_data_2 <= 0;
-			equ_range_r     <= 0;
 		end
 		else begin
 			hist_sum_runn_2 <= hist_sum_runn_1;
 			hist_sum_addr_2 <= hist_sum_addr_1;
-			hist_sum_data_2 <= hist_sum_data_1 * equ_range_r;
-			equ_range_r     <= equ_max - equ_min;
 		end
+	end
+
+	wire [HIST_BITS+BITS-1:0] unused_rem;
+	always @(posedge pclk) begin
+		hist_sum_data_1 <= hist_sum_runn_0 ? hist_sum_data_1 + hist_data : 0;
+		equ_range_r <= equ_max - equ_min;
+		hist_sum_data_2 <= hist_sum_data_1 * equ_range_r;
 	end
 
 	reg            hist_sum_runn_3 [HIST_BITS+BITS-1:0];//div_hist_sum_3会延迟HIST_BITS+BITS拍, 这里同步打拍
@@ -157,7 +155,7 @@ module vip_hist_equ
 	shift_div_uint #(HIST_BITS+BITS) div_hist_sum_3 (
 						.clk(pclk), .rst_n(rst_n),
 						.num(hist_sum_data_2), .den(PIX_TOTAL),
-						.quo(hist_sum_data_3), .rem());
+						.quo(hist_sum_data_3), .rem(unused_rem));
 	
 	reg hist_ram_wen;
 	reg [BITS-1:0] hist_ram_waddr;
@@ -171,7 +169,8 @@ module vip_hist_equ
 		else begin
 			hist_ram_wen <= hist_sum_runn_3[HIST_BITS+BITS-1];
 			hist_ram_waddr <= hist_sum_addr_3[HIST_BITS+BITS-1];
-			hist_ram_wdata <= hist_sum_data_3[BITS-1:0] + equ_min;
+			hist_ram_wdata <= hist_sum_data_3 >= {{HIST_BITS{1'b0}}, equ_range_r}
+				? equ_max : hist_sum_data_3[BITS-1:0] + equ_min;
 		end
 	end
 
@@ -187,7 +186,9 @@ module vip_hist_equ
 		);
 
 	reg href_r, vsync_r;
-	always @ (posedge pclk) {href_r, vsync_r} <= {in_href, in_vsync};
+	always @(posedge pclk or negedge rst_n)
+		if (!rst_n) {href_r, vsync_r} <= 0;
+		else {href_r, vsync_r} <= {in_href, in_vsync};
 	assign {out_href, out_vsync} = {href_r, vsync_r};
 	assign out_data = out_href ? hist_q : {BITS{1'b0}};
 

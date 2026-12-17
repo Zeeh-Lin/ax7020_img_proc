@@ -180,7 +180,7 @@ end generate DataEncoders;
 
 -- DVI Output conform DVI 1.0
 -- except that it sends blank pixel during blanking
--- for some reason vid_data is packed in RBG order
+-- vid_pData RGB order: [23:16]=R, [15:8]=G, [7:0]=B
 pDataOut(2) <= vid_pData(23 downto 16); -- red is channel 2
 pDataOut(1) <= vid_pData(15 downto 8); -- green is channel 1
 pDataOut(0) <= vid_pData(7 downto 0); -- blue is channel 0

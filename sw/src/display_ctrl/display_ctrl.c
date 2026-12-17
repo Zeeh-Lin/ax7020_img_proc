@@ -105,7 +105,15 @@ int DisplayStop(DisplayCtrl *dispPtr)
 	 * Stop the VDMA core
 	 */
 	XAxiVdma_DmaStop(dispPtr->vdma, XAXIVDMA_READ);
-	while(XAxiVdma_IsBusy(dispPtr->vdma, XAXIVDMA_READ));
+	u32 polls = 10000U;
+	while (XAxiVdma_IsBusy(dispPtr->vdma, XAXIVDMA_READ))
+	{
+		if (--polls == 0)
+		{
+			xdbg_printf(XDBG_DEBUG_GENERAL, "VDMA stop timed out\r\n");
+			return XST_FAILURE;
+		}
+	}
 
 	/*
 	 * Update Struct state
@@ -183,8 +191,16 @@ int DisplayStart(DisplayCtrl *dispPtr)
 	/*
 	 * Enable the dynamically generated clock
     */
-	ClkStop(dispPtr->dynClkAddr);
-	ClkStart(dispPtr->dynClkAddr);
+	if (ClkStop(dispPtr->dynClkAddr) != 0)
+	{
+		xdbg_printf(XDBG_DEBUG_GENERAL, "Clock stop timed out\r\n");
+		return XST_FAILURE;
+	}
+	if (ClkStart(dispPtr->dynClkAddr) != 0)
+	{
+		xdbg_printf(XDBG_DEBUG_GENERAL, "Clock start timed out\r\n");
+		return XST_FAILURE;
+	}
 
 	/*
 	 * Configure the vtc core with the display mode timing parameters
@@ -227,7 +243,14 @@ int DisplayStart(DisplayCtrl *dispPtr)
 	SourceSelect.HFrontPorchSrc = 1;
 	SourceSelect.HTotalSrc = 1;
 
-	XVtc_SelfTest(&(dispPtr->vtc));
+	Status = XVtc_SelfTest(&(dispPtr->vtc));
+	if (Status != XST_SUCCESS)
+	{
+		xdbg_printf(XDBG_DEBUG_GENERAL, "VTC self-test failed %d\r\n", Status);
+		if (ClkStop(dispPtr->dynClkAddr) != 0)
+			xdbg_printf(XDBG_DEBUG_GENERAL, "Clock rollback timed out\r\n");
+		return XST_FAILURE;
+	}
 
 	XVtc_RegUpdateEnable(&(dispPtr->vtc));
 	XVtc_SetGeneratorTiming(&(dispPtr->vtc), &vtcTiming);
@@ -353,7 +376,11 @@ int DisplayInitialize(DisplayCtrl *dispPtr, XAxiVdma *vdma, UINTPTR vtcId, u32 d
 	/*
 	 * Enable the dynamically generated clock
     */
-	ClkStart(dispPtr->dynClkAddr);
+	if (ClkStart(dispPtr->dynClkAddr) != 0)
+	{
+		xdbg_printf(XDBG_DEBUG_GENERAL, "Clock start timed out\r\n");
+		return XST_FAILURE;
+	}
 
 	/* Initialize the VTC driver so that it's ready to use look up
 	 * configuration in the config table, then initialize it.
@@ -446,14 +473,16 @@ int DisplayChangeFrame(DisplayCtrl *dispPtr, u32 frameIndex)
 {
 	int Status;
 
-	dispPtr->curFrame = frameIndex;
+	if (frameIndex >= DISPLAY_NUM_FRAMES)
+		return XST_FAILURE;
+
 	/*
 	 * If currently running, then the DMA needs to be told to start reading from the desired frame
 	 * at the end of the current frame
 	 */
 	if (dispPtr->state == DISPLAY_RUNNING)
 	{
-		Status = XAxiVdma_StartParking(dispPtr->vdma, dispPtr->curFrame, XAXIVDMA_READ);
+		Status = XAxiVdma_StartParking(dispPtr->vdma, frameIndex, XAXIVDMA_READ);
 		if (Status != XST_SUCCESS)
 		{
 			xdbg_printf(XDBG_DEBUG_GENERAL, "Cannot change frame, unable to start parking %d\r\n", Status);
@@ -461,6 +490,7 @@ int DisplayChangeFrame(DisplayCtrl *dispPtr, u32 frameIndex)
 		}
 	}
 
+	dispPtr->curFrame = frameIndex;
 	return XST_SUCCESS;
 }
 

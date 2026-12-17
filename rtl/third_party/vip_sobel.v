@@ -21,10 +21,10 @@
 // [p21,p22,p23]
 // [p31,p32,p33]
 //
-// gx1 = p11 + (p21 << 1) + p31
-// gx3 = p13 + (p23 << 1) + p33
-// gy1 = p11 + (p12 << 1) + p13
-// gy3 = p31 + (p32 << 1) + p33
+// gx1 = {2'b0,p11} + {1'b0,p21,1'b0} + {2'b0,p31}
+// gx3 = {2'b0,p13} + {1'b0,p23,1'b0} + {2'b0,p33}
+// gy1 = {2'b0,p11} + {1'b0,p12,1'b0} + {2'b0,p13}
+// gy3 = {2'b0,p31} + {1'b0,p32,1'b0} + {2'b0,p33}
 // gx = gx1 > gx3 ? gx1 - gx3 : gx3 - gx1
 // gy = gy1 > gy3 ? gy1 - gy3 : gy3 - gy1
 // g = gx + gy
@@ -38,7 +38,7 @@ module vip_sobel
 	input pclk,
 	input rst_n,
 
-	input in_href,
+	input in_href, flush_en,
 	input in_vsync,
 	input [BITS-1:0] in_data,
 
@@ -47,41 +47,51 @@ module vip_sobel
 	output [BITS-1:0] out_data
 );
 
-	wire [BITS-1:0] shiftout;
-	wire [BITS-1:0] tap1x, tap0x;
-	shift_register #(BITS, WIDTH, 2) line2buf(pclk, in_href, in_data, shiftout, {tap1x, tap0x});
-	
-	reg [BITS-1:0] p11,p12,p13;
-	reg [BITS-1:0] p21,p22,p23;
-	reg [BITS-1:0] p31,p32,p33;
-	always @ (posedge pclk or negedge rst_n) begin
-		if (!rst_n) begin
-			p13 <= 0;
-			p23 <= 0;
-			p33 <= 0;
-			p12 <= 0;
-			p22 <= 0;
-			p32 <= 0;
-			p11 <= 0;
-			p21 <= 0;
-			p31 <= 0;
-		end
-		else begin
-			p13 <= p12;
-			p23 <= p22;
-			p33 <= p32;
-			p12 <= p11;
-			p22 <= p21;
-			p32 <= p31;
-			p11 <= in_data;
-			p21 <= tap0x;
-			p31 <= tap1x;
-		end
-	end
-	
-	reg [BITS+1:0] gx1,gx3,gy1,gy3,gx,gy;
+    integer row_cnt, col_cnt;
+    reg prev_vs, right_pad;
+    wire frame_rst = in_vsync && !prev_vs;
+    wire step = flush_en || (in_href && row_cnt < HEIGHT);
+    wire [BITS-1:0] tap1x, tap0x, unused_shift;
+    wire [BITS-1:0] bottom = flush_en ? 0 : in_data;
+    wire [BITS-1:0] middle = row_cnt == 0 ? 0 : tap0x;
+    wire [BITS-1:0] top = row_cnt < 2 ? 0 : tap1x;
+    shift_register #(BITS, WIDTH, 2) line2buf(
+        pclk, step, rst_n, frame_rst, bottom, unused_shift, {tap1x,tap0x});
+
+    always @(posedge pclk or negedge rst_n) begin
+        if (!rst_n) begin
+            prev_vs <= 0;
+            right_pad <= 0;
+            row_cnt <= 0;
+            col_cnt <= 0;
+        end else begin
+            prev_vs <= in_vsync;
+            right_pad <= step && col_cnt == WIDTH-1;
+            if (frame_rst) begin
+                row_cnt <= 0;
+                col_cnt <= 0;
+            end else if (step) begin
+                if (col_cnt == WIDTH-1) begin
+                    col_cnt <= 0;
+                    row_cnt <= row_cnt + 1;
+                end else col_cnt <= col_cnt + 1;
+            end
+        end
+    end
+
+    // The extra shift forms the final window without advancing either RAM.
+    reg [BITS-1:0] p11,p12,p13,p21,p22,p23,p31,p32,p33;
+    always @(posedge pclk) begin
+        if (step || right_pad) begin
+            {p11,p21,p31} <= right_pad ? 0 : {bottom,middle,top};
+            {p12,p22,p32,p13,p23,p33} <= step && col_cnt == 0
+                ? 0 : {p11,p21,p31,p12,p22,p32};
+        end
+    end
+
+    reg [BITS+1:0] gx1,gx3,gy1,gy3,gx,gy;
 	reg [BITS+2:0] g;
-	reg [BITS-1:0] out;
+	reg [BITS-1:0] out, aligned;
 	always @ (posedge pclk or negedge rst_n) begin
 		if (!rst_n) begin
 			gx1 <= 0;
@@ -92,16 +102,18 @@ module vip_sobel
 			gy <= 0;
 			g <= 0;
 			out <= 0;
+			aligned <= 0;
 		end
 		else begin
-			gx1 <= p11 + (p21 << 1) + p31;
-			gx3 <= p13 + (p23 << 1) + p33;
-			gy1 <= p11 + (p12 << 1) + p13;
-			gy3 <= p31 + (p32 << 1) + p33;
+			gx1 <= {2'b0,p11} + {1'b0,p21,1'b0} + {2'b0,p31};
+			gx3 <= {2'b0,p13} + {1'b0,p23,1'b0} + {2'b0,p33};
+			gy1 <= {2'b0,p11} + {1'b0,p12,1'b0} + {2'b0,p13};
+			gy3 <= {2'b0,p31} + {1'b0,p32,1'b0} + {2'b0,p33};
 			gx <= gx1 > gx3 ? gx1 - gx3 : gx3 - gx1;
 			gy <= gy1 > gy3 ? gy1 - gy3 : gy3 - gy1;
 			g <= gx + gy;
-			out <= g > {BITS{1'b1}} ? {BITS{1'b1}} : g[BITS-1:0];
+			aligned <= out;
+			out <= |g[BITS+2:BITS] ? {BITS{1'b1}} : g[BITS-1:0];
 		end
 	end
 	
@@ -114,12 +126,12 @@ module vip_sobel
 			vsync_dly <= 0;
 		end
 		else begin
-			href_dly <= {href_dly[DLY_CLK-2:0], in_href};
+			href_dly <= {href_dly[DLY_CLK-2:0], step && row_cnt != 0};
 			vsync_dly <= {vsync_dly[DLY_CLK-2:0], in_vsync};
 		end
 	end
 	
 	assign out_href = href_dly[DLY_CLK-1];
 	assign out_vsync = vsync_dly[DLY_CLK-1];
-	assign out_data = out_href ? out : {BITS{1'b0}};
+	assign out_data = out_href ? aligned : {BITS{1'b0}};
 endmodule
