@@ -1,0 +1,40 @@
+set repo_root [file normalize [file dirname [info script]]/..]
+set out $repo_root/build/vivado
+set report_dir $out/reports
+file mkdir $report_dir
+cd $out
+create_project -force ax7020_img_proc $out/ax7020_img_proc -part xc7z020clg400-2
+set_property ip_repo_paths $repo_root/ip [current_project]
+update_ip_catalog
+add_files -fileset sources_1 -norecurse [glob $repo_root/rtl/third_party/*.v]
+add_files -fileset sources_1 -norecurse $repo_root/rtl/img_proc_top.v
+update_compile_order -fileset sources_1
+add_files -fileset constrs_1 -norecurse $repo_root/constr/ax7020_img_proc.xdc
+
+create_bd_design design_1
+create_bd_cell -type ip -vlnv xilinx.com:ip:processing_system7:5.5 processing_system7_0
+source $repo_root/scripts/ps_config.tcl
+set_ps_config processing_system7_0
+source $repo_root/scripts/pl_config.tcl
+regenerate_bd_layout
+validate_bd_design
+save_bd_design
+add_files -norecurse [make_wrapper -files [get_files design_1.bd] -top]
+set_property top design_1_wrapper [get_filesets sources_1]
+update_compile_order -fileset sources_1
+if {$argv eq "validate"} {
+    exit 0
+}
+
+launch_runs impl_1 -to_step write_bitstream -jobs 8
+wait_on_run impl_1
+set run [get_runs impl_1]
+set status [get_property STATUS $run]
+if {[get_property PROGRESS $run] ne "100%" || ![string match "*Complete!*" $status]} {
+    error "Implementation failed ($status)"
+}
+open_run impl_1
+report_timing_summary -file $report_dir/timing_summary.rpt
+report_utilization -file $report_dir/utilization.rpt
+file copy -force [get_property DIRECTORY $run]/design_1_wrapper.bit $out/design_1_wrapper.bit
+write_hw_platform -fixed -include_bit -force -file $out/design_1_wrapper.xsa
